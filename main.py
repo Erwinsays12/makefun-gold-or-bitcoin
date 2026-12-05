@@ -41,6 +41,10 @@ def main() -> int:
         print("entry must be a single line with no surrounding whitespace",
               file=sys.stderr)
         return 1
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in text):
+        print("entry contains a control character; gate needs plain text",
+              file=sys.stderr)
+        return 1
     directory = os.path.dirname(OUTPUT_PATH)
     if directory:
         os.makedirs(directory, exist_ok=True)
@@ -48,6 +52,19 @@ def main() -> int:
     # precisely the 138 characters the gate counts.
     with open(OUTPUT_PATH, "w", encoding="utf-8", newline="") as handle:
         handle.write(text)
+    # Round-trip guard: the bytes on disk must be exactly the validated
+    # line — a short write, an encoding slip, or a stray newline fails
+    # the run loudly instead of shipping a subtly wrong entry.
+    with open(OUTPUT_PATH, "rb") as handle:
+        written = handle.read()
+    if written != text.encode("utf-8"):
+        print("round-trip check failed: file on disk differs from the "
+              "validated line", file=sys.stderr)
+        return 1
+    if written.endswith(b"\n"):
+        print("round-trip check failed: file ends with a newline",
+              file=sys.stderr)
+        return 1
     return 0
 
 
